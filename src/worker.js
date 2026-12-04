@@ -1,5 +1,6 @@
-// Cloudflare Pages Function: POST/GET /api/ai
-// Keeps the DeepRelay key on the server. Set DEEPRELAY_API_KEY as an encrypted variable in the Pages project.
+// Cloudflare Worker: serves the static site from ../public and answers GET/POST /api/ai.
+// Keeps the DeepRelay key on the server. Set DEEPRELAY_API_KEY as an encrypted secret on the Worker
+// (Settings > Variables and Secrets - the runtime section, not "Build" variables).
 // Optional variables: DEEPRELAY_MODEL (default below), DEEPRELAY_BASE (default https://api.deeprelay.ai).
 const DEFAULT_MODEL = "deepseek-v4.1-flash";   // same model name the existing scheduled_runs scripts use
 const MAX_CHARS = 16000;      // total characters accepted per request
@@ -7,13 +8,16 @@ const MAX_OUT = 4000;         // tokens returned per answer (reasoning models sp
 const WINDOW_MS = 60_000, MAX_PER_WINDOW = 12;   // per visitor, per server instance (best effort)
 const hits = new Map();
 
-const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+const json = (o, status = 200) => new Response(JSON.stringify(o), {
+  status,
+  headers: { "content-type": "application/json", "cache-control": "no-store", "x-content-type-options": "nosniff" }
+});
 
-export async function onRequestGet({ env }) {
+function onGet(env) {
   return json({ ok: !!env.DEEPRELAY_API_KEY });   // the page uses this to decide whether to show AI buttons
 }
 
-export async function onRequestPost({ request, env }) {
+async function onPost(request, env) {
   if (!env.DEEPRELAY_API_KEY) return json({ error: "not_configured" }, 503);
   const origin = request.headers.get("origin"), host = new URL(request.url).origin;
   if (origin && origin !== host) return json({ error: "forbidden" }, 403);   // same-site calls only
@@ -44,3 +48,16 @@ export async function onRequestPost({ request, env }) {
     return json({ text });
   } catch (e) { return json({ error: "upstream" }, 502); }
 }
+
+export default {
+  async fetch(request, env) {
+    const { pathname } = new URL(request.url);
+    if (pathname === "/api/ai") {
+      if (request.method === "GET") return onGet(env);
+      if (request.method === "POST") return onPost(request, env);
+      return json({ error: "method_not_allowed" }, 405);
+    }
+    // wrangler.jsonc sends only /api/* to this Worker; anything else falls through to the static site.
+    return env.ASSETS ? env.ASSETS.fetch(request) : json({ error: "not_found" }, 404);
+  }
+};
