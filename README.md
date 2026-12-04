@@ -3,16 +3,11 @@ English learning for executives
 
 ## Hosting outside Claude
 
-Two ways to publish. Both are free to start on Cloudflare Pages (check the current free limits on their pricing page).
+Free to start on Cloudflare Pages (check the current free limits on their pricing page).
 
-## Option A. Static only (no key, no AI)
-1. Upload the file `static-only/index.html` to any static host (Cloudflare Pages, Netlify, GitHub Pages).
-2. Done. Units, quizzes, flashcards, reading, listening, Speak (browser speech recognition) and Self-check all work.
-   AI feedback, mentor conversations and the AI dictionary stay hidden. Progress is saved in each learner's browser only.
-
-## Option B. With AI through DeepRelay
-Needs the whole folder (index.html, functions/, _headers) in a GitHub repository connected to Cloudflare Pages.
-1. Create a GitHub repository and upload the files in this folder (not `static-only/`).
+## Deploy with AI through DeepRelay
+Needs the whole repository (index.html, functions/, _headers) connected to Cloudflare Pages.
+1. Create a GitHub repository and upload the files in this folder.
 2. In Cloudflare: Workers & Pages, Create, Pages, Connect to Git, choose the repository. No build command; output directory: `/`.
 3. In the project: Settings, Variables and Secrets, add **DEEPRELAY_API_KEY** as an encrypted secret. Never put the key in any file.
 4. Optional variables: **DEEPRELAY_MODEL** (default `deepseek-v4.1-flash`, as in your scheduled_runs scripts), **DEEPRELAY_BASE** (default `https://api.deeprelay.ai`).
