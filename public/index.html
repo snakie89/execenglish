@@ -2076,8 +2076,8 @@ async function initRemote() {
 }
 function updateSyncLine() {
   const el = $("#syncLine"); if (!el) return;
-  el.textContent = SYNC.remote ? "Progress is saved to your Claude account and on this device." :
-    (SYNC.local ? "Progress is saved on this device only. Use Backup (Progress page) to keep a copy." : "Progress cannot be saved in this browser. Use Backup (Progress page) to keep a copy.");
+  el.textContent = SYNC.remote ? "Progress is saved in this browser and synced online." :
+    (SYNC.local ? "Progress is saved in this browser on this device only. Use Backup (Progress page) to keep a copy." : "Progress cannot be saved in this browser. Use Backup (Progress page) to keep a copy.");
 }
 
 /* ---------- unit progress ---------- */
@@ -2366,25 +2366,32 @@ function envInfo() {
   o.device = o.ios ? "iPhone or iPad" : o.android ? "Android" : o.mobile ? "mobile" : "computer";
   return o;
 }
+function englishVoiceCount() {
+  try { return ("speechSynthesis" in window) ? speechSynthesis.getVoices().filter(v => /^en/i.test(v.lang)).length : 0; } catch (e) { return 0; }
+}
+function storageWorks() {
+  try { const k = "__exec_probe"; localStorage.setItem(k, "1"); localStorage.removeItem(k); return true; } catch (e) { return false; }
+}
 function setupItems() {
   const st = (flag, val) => !flag ? "wait" : (val ? "ok" : "off");
-  let nv = 0; try { nv = ("speechSynthesis" in window) ? speechSynthesis.getVoices().filter(v => /^en/i.test(v.lang)).length : 0; } catch (e) {}
+  const nv = englishVoiceCount();
   return [
-    { k: "Voice input (Speak button)", s: st(CAPS.mic, DICTN), note: DICTN && DICT_SRC === "browser" ? "Using your browser’s speech recognition." : "" },
-    { k: "AI feedback, mentor chat, AI dictionary", s: st(CAPS.ai, SAMPLE) },
-    { k: "Claude voices", s: st(CAPS.tts, TTSN), note: TTSN ? "" : (nv ? "Using " + nv + " English voices from this device." : "No voices found on this device.") },
-    { k: "Progress saved to your Claude account", s: SYNC.remote ? "ok" : "off", note: SYNC.remote ? "" : (SYNC.local ? "Saved on this device only." : "Not saved in this browser.") }
+    { k: "Voice input (Speak button)", s: st(CAPS.mic, DICTN), note: DICTN && DICT_SRC === "browser" ? "Uses your browser’s speech recognition." : "" },
+    { k: "AI feedback, mentor chat, AI dictionary", s: st(CAPS.ai, SAMPLE), note: CAPS.ai && SAMPLE === null ? "Not available right now. Self-check still works." : "" },
+    { k: "Voices for listening and the mentor", s: st(CAPS.tts, TTSN || nv), note: TTSN ? "" : (nv ? "Uses the " + nv + " English voices on this device." : "No English voices found on this device.") },
+    { k: "Progress saving", s: (SYNC.remote || SYNC.local || storageWorks()) ? "ok" : "off", note: (SYNC.remote || SYNC.local || storageWorks()) ? "Saved in this browser on this device. Use Backup to keep a copy." : "This browser cannot save progress (private mode or blocked storage). Use Backup to keep a copy." }
   ];
 }
 function setupAdvice() {
-  const e = envInfo(), mic = CAPS.mic && !DICTN, ai = CAPS.ai && SAMPLE === null, tts = CAPS.tts && !TTSN, out = [];
-  if (!mic && !ai && !tts) return CAPS.mic && CAPS.ai && CAPS.tts ? ["Everything is available. If a button is still missing, reload the page once."] : ["Still checking. Wait a few seconds."];
+  const e = envInfo(), mic = CAPS.mic && !DICTN, ai = CAPS.ai && SAMPLE === null, voices = CAPS.tts && !TTSN && englishVoiceCount() === 0, out = [];
+  if (!mic && !ai && !voices) return CAPS.mic && CAPS.ai && CAPS.tts ? ["Everything is available. If a button is still missing, reload the page once."] : ["Still checking. Wait a few seconds."];
   if (mic) {
-    if (e.inapp) out.push("You seem to have opened the link inside another app (Zalo, Teams, Messenger and similar), which has no speech recognition. Open it in Chrome or Edge instead: use the app’s menu and choose Open in browser, or copy the link.");
-    else if (e.firefox) out.push("Firefox has no speech recognition. Open the link in Chrome or Edge.");
-    else out.push("This browser offers no speech recognition. Try Chrome or Edge on a computer, or Safari on an iPhone or Mac.");
+    if (e.inapp) out.push("You seem to have opened the link inside another app (Zalo, Teams, Messenger and similar), which has no speech recognition. Open it in your browser instead: use the app’s menu and choose Open in browser, or copy the link into Chrome, Edge or Safari.");
+    else if (e.firefox) out.push("Firefox has no speech recognition. Open the link in Chrome or Edge, or in Safari on an iPhone or Mac.");
+    else out.push("This browser offers no speech recognition. Try Chrome or Edge, or Safari on an iPhone or Mac.");
   }
-  if (ai || tts) out.push("AI feedback and Claude voices come from the platform and are provided only to the page’s owner and people in the owner’s Claude organisation. Signing in with a different account does not turn them on. Self-check and your device’s voices replace them.");
+  if (ai) out.push("AI feedback, mentor chat and the AI dictionary are not available right now. The AI service may be busy or switched off. Self-check works in the meantime; reload the page later to try again.");
+  if (voices) out.push("No English voice was found on this device. Install an English text-to-speech voice in your device settings, or try another browser.");
   out.push("You can still study: units, quizzes, flashcards, reading and listening (with your device’s voices) work without any of this. Type your answers instead of speaking.");
   return out;
 }
@@ -2632,7 +2639,7 @@ VIEWS.home = () => {
     '<div class="feat tone t-write"><b>Tap any word</b><br>Meaning in English and Vietnamese. Save it and review it with flashcards.</div>' +
     '<div class="feat tone t-prof"><b>Progress</b><br>Saved automatically. Readiness is tracked against your target program.</div></div></div>';
   const set = '<div class="card flat"><div class="row spread"><span class="small">Vietnamese meanings in the dictionary: <b>' + (S.settings.vi ? "on" : "off") + '</b></span><button class="btn sm sec" data-act="togglevi">Turn ' + (S.settings.vi ? "off" : "on") + '</button></div><div class="row spread" style="margin-top:8px"><span class="small">Read the mentor’s replies aloud in Talk mode: <b>' + (S.settings.autoSpeak ? "on" : "off") + '</b></span><button class="btn sm sec" data-act="toggleauto">Turn ' + (S.settings.autoSpeak ? "off" : "on") + '</button></div><p class="tiny muted" id="syncLine" style="margin:8px 0 0"></p></div>';
-  const tips = '<div class="card"><h3>Before you start</h3><p class="small" style="margin:0 0 10px">For the best experience: use Chrome or Edge on a laptop or desktop, and have working speakers and a microphone. ExecEnglish is a personal, non-profit practice tool, not an official test or certificate.</p><div class="row"><button class="btn sm" data-act="nav" data-v="about">Read the guide and disclaimer</button></div></div>';
+  const tips = '<div class="card"><h3>Before you start</h3><p class="small" style="margin:0 0 10px">For the best experience: open it in Chrome, Edge or Safari on a computer or phone, and have working sound and a microphone. ExecEnglish is a personal, non-profit practice tool, not an official test or certificate.</p><div class="row"><button class="btn sm" data-act="nav" data-v="about">Read the guide and disclaimer</button></div></div>';
   return '<div class="grid">' + hero + phraseCard + plan + '<div class="grid g2">' + prog + manual + "</div>" + how + tips + set + "</div>";
 };
 ACT.nav = el => setView(el.dataset.v);
@@ -3188,23 +3195,24 @@ function setupCardHTML() {
 ACT.copyreport = () => { (navigator.clipboard ? navigator.clipboard.writeText(setupReport()) : Promise.reject()).then(() => toast("Report copied."), () => toast("Could not copy automatically.")); };
 VIEWS.about = () => '<h1>Guide and disclaimer</h1>' + setupCardHTML() + '<div class="grid" style="margin-top:12px">' +
   '<div class="card"><h3>Get the best experience</h3><ul class="checks">' +
-  "<li><b>Some features are limited by who owns this page.</b> AI feedback, mentor conversations and Claude voices are provided by the platform only to the page’s owner and people in the owner’s Claude organisation. If you are not one of them, they stay off whatever account you use, and the page falls back to Self-check and your device’s voices. Units, quizzes, flashcards, reading and listening work for everyone. The Setup check above shows what is on for you.</li>" +
-  "<li><b>Use Chrome or Edge on a laptop or desktop.</b> The Speak button uses your browser’s speech recognition: Chrome and Edge on a computer work best, Safari also works. It does not appear in Firefox or when the link is opened inside Zalo, Teams or Messenger. Open the link in Chrome or Edge instead, and type your answers if you cannot.</li>" +
-  "<li><b>Check your speakers or headphones and your microphone.</b> Listening exercises and the mentor’s voice need sound. Allow microphone access when your browser asks. A quiet room helps.</li>" +
-  "<li><b>On a phone, voices come from your device.</b> For a more natural sound, download an enhanced English voice in your phone’s text-to-speech or spoken-content settings. Edge on a computer also has very natural voices.</li>" +
-  "<li><b>Keep a stable internet connection.</b> Videos open on YouTube in a new tab. Keep both tabs side by side while you work through the worksheet.</li>" +
+  "<li><b>Open it in any modern browser, on a computer or a phone.</b> No account and no installation are needed. Chrome, Edge and Safari work best. Save the link as a bookmark, or add it to your phone’s home screen (Safari: Share, then Add to Home Screen. Chrome: menu, then Add to Home screen) to open it in one tap.</li>" +
+  "<li><b>Use a browser with speech recognition for the Speak button.</b> Chrome and Edge (computer or Android) and Safari (iPhone or Mac) usually work. The button does not appear in Firefox, or when the link is opened inside Zalo, Teams or Messenger. Open the link in your browser instead, and type your answers if you cannot speak.</li>" +
+  "<li><b>Check your sound and microphone.</b> Listening exercises and the mentor’s voice need sound, so turn up the volume or use headphones. Allow microphone access when your browser asks. A quiet room helps.</li>" +
+  "<li><b>Voices come from your device.</b> For a more natural sound, download an enhanced English voice in your phone’s text-to-speech or spoken-content settings. Edge on a computer also has very natural voices.</li>" +
+  "<li><b>AI features need an internet connection.</b> AI feedback, mentor conversations and the AI dictionary are answered by an online AI service and may occasionally be slow or unavailable. When that happens the page falls back to Self-check, and units, quizzes, flashcards, reading and listening keep working. The Setup check above shows what is on for you right now.</li>" +
+  "<li><b>Keep a stable internet connection.</b> Videos open on YouTube in a new tab. On a computer, keep both tabs side by side while you work through the worksheet. On a phone, switch between the two tabs.</li>" +
   "<li><b>Practise a little every day.</b> Twenty to thirty minutes with one unit step, one conversation and a few flashcards works better than one long session a week.</li>" +
-  "<li><b>Back up your progress.</b> Open Progress, press Backup and keep the text, especially if you switch devices or clear your browser data.</li>" +
-  "<li><b>Keep confidential information out.</b> Anything you type into feedback, conversation or the dictionary is sent to "+(window.EXEC_AI_URL?"an external AI service (DeepRelay)":"Claude")+". Do not enter customer data, internal documents or personal details.</li></ul></div>" +
-  '<div class="card"><h3>Disclaimer</h3><p class="muted small" style="margin-top:0">Last updated 18 November 2026</p><ol class="disc">' +
+  "<li><b>Your progress stays in this browser.</b> A different browser or device starts from zero, clearing your browser data erases it, and private or incognito windows may not keep it. Open Progress, press Show backup text and keep the text. On another device, paste it and press Restore from text.</li>" +
+  "<li><b>Keep confidential information out.</b> Anything you type into feedback, conversation or the dictionary is sent over the internet to an external AI service (DeepRelay), and ExecEnglish does not control how that service handles it. Do not enter customer data, internal documents or personal details.</li></ul></div>" +
+  '<div class="card"><h3>Disclaimer</h3><p class="muted small" style="margin-top:0">Last updated 5 December 2026</p><ol class="disc">' +
   "<li><b>Personal, non-profit product.</b> ExecEnglish is a personal, non-profit practice tool made by its creator for learners who want to prepare for English-medium executive programs. It is free and provided “as is”, without warranty of any kind. It may change or stop at any time.</li>" +
   "<li><b>No guarantee of progress.</b> Levels, readiness percentages and feedback are practice indicators. They are not official test scores or certificates and do not predict admission or results in TOEIC, TOEFL, IELTS or any program. The creator is not responsible for the actual progress of any learner, for exam or admission results, or for decisions made because of this tool.</li>" +
   "<li><b>It can contain mistakes.</b> Lessons, answer keys, Vietnamese meanings, AI feedback and program facts summarised from public brochures may be incomplete, out of date or wrong. Check each program’s official website for dates, fees and entry requirements before you apply. The creator is not liable for errors, omissions, or any loss that comes from using the tool.</li>" +
   "<li><b>AI limits.</b> AI answers can be inaccurate. The coach does not watch videos. It can check your understanding only against a transcript you paste, and that transcript may itself contain errors.</li>" +
   "<li><b>Fictional characters.</b> Every professor, coach, panel chair, executive and fellow participant in the lessons and conversations is an invented character, and the mentor is an AI playing that role. Any resemblance to a real person is a coincidence. The characters do not represent any real faculty member or program.</li>" +
-  "<li><b>Third parties.</b> ExecEnglish is not affiliated with or endorsed by Harvard Business School, MIT Sloan, Wharton, Stanford GSB, NUS, YouTube or Anthropic. Their names, programs and videos belong to their owners and are mentioned only to describe how to prepare. Third-party services can change or become unavailable.</li>" +
+  "<li><b>Third parties.</b> ExecEnglish is not affiliated with or endorsed by Harvard Business School, MIT Sloan, Wharton, Stanford GSB, NUS, YouTube or DeepRelay. Their names, programs and videos belong to their owners and are mentioned only to describe how to prepare. Third-party services can change or become unavailable.</li>" +
   "<li><b>Voice input.</b> When Speak uses your browser’s speech recognition, your browser may send the audio to its maker’s speech service (Google for Chrome, Microsoft for Edge, Apple for Safari). Do not say confidential information aloud.</li>" +
-  "<li><b>Your data.</b> Your progress is stored in " + (window.EXEC_AI_URL ? "this browser only" : "your Claude account and in your browser") + ". Keeping a backup is your responsibility.</li></ol>" +
+  "<li><b>Your data.</b> Your progress is stored only in this browser on your device. ExecEnglish does not ask you to sign in and does not upload your progress. Only the text you send to the AI features and the dictionary leaves your device, as described above. Keeping a backup is your responsibility.</li></ol>" +
 "</div>" +
   '<div class="row" style="margin-top:12px"><button class="btn sec" data-act="nav" data-v="home">Back to Home</button></div></div>';
 
@@ -3217,7 +3225,7 @@ VIEWS.about = () => '<h1>Guide and disclaimer</h1>' + setupCardHTML() + '<div cl
   cap("tts").then(t => { TTSN = t; CAPS.tts = true; wireTTS(); capsDone(); });
   cap("sample").then(s => { SAMPLE = s; CAPS.ai = true; applyAvail(); if (s === null && (VIEW.name === "talk" || VIEW.name === "unit")) render(); else if (VIEW.name === "about") render(); });
   initRemote();
-  try { if ("speechSynthesis" in window) window.speechSynthesis.getVoices(); } catch (e) {}
+  try { if ("speechSynthesis" in window) { window.speechSynthesis.getVoices(); window.speechSynthesis.addEventListener("voiceschanged", () => { if (VIEW.name === "about") render(); }); } } catch (e) {}
 })();
 </script>
 </body></html>
