@@ -2012,7 +2012,7 @@ async function cap(name) {
   if (name === "sample" && window.EXEC_AI_URL) return await standaloneSample();
   return null;
 }
-// Used only when the page is hosted outside Claude and a small server function is set up (see deploy/README.md).
+// Same-origin AI endpoint served by the Cloudflare Worker (src/worker.js).
 async function standaloneSample() {
   try { const r = await fetch(window.EXEC_AI_URL, { method: "GET" }); const j = await r.json(); if (!j || !j.ok) return null; } catch (e) { return null; }
   return async (input, opts) => {
@@ -2107,7 +2107,7 @@ function readiness(prog) {
 }
 function addHistory(rec) { S.history.push(Object.assign({ at: Date.now() }, rec)); save(); }
 
-/* ---------- AI (Claude) ---------- */
+/* ---------- AI ---------- */
 async function ai(prompt, opts) {
   if (SAMPLE === undefined) SAMPLE = await cap("sample");
   if (!SAMPLE) throw { code: "unavailable" };
@@ -2117,8 +2117,8 @@ async function ai(prompt, opts) {
 }
 function aiErr(e) {
   const c = e && e.code;
-  if (c === "unavailable") return window.EXEC_AI_URL ? "AI features are not available right now. Everything else still works." : "AI features are not available here. Open this page inside Claude (signed in) to get feedback and conversation. Everything else still works.";
-  if (c === "not_granted") return "AI features are switched off for this page. You can turn them on when Claude asks again, or keep practicing without feedback.";
+  if (c === "unavailable") return "AI features are not available right now. Everything else still works.";
+  if (c === "not_granted") return "AI features are switched off for this page. Reload the page to try again, or keep practicing without feedback.";
   if (c === "rate_limited") return "Too many requests. Please wait a minute and try again.";
   return "The AI could not answer just now. Please try again.";
 }
@@ -2142,7 +2142,7 @@ function fbPrompt(kind, unit, task, text, lv) {
     "Give at most 5 fixes, the most important ones. Do not invent content the learner did not write." + viNote();
 }
 
-/* ---------- audio: Claude voice (tts) with browser fallback ---------- */
+/* ---------- audio: browser text-to-speech ---------- */
 const AUD = {};            // id -> {lines, speakers}
 let AUDIO = { onLine: null, onState: null };
 const hasAudio = () => !!TTSN || ("speechSynthesis" in window);
@@ -2156,7 +2156,7 @@ function stopAudio() {
   try { if ("speechSynthesis" in window) window.speechSynthesis.cancel(); } catch (e) {}
   if (AUDIO.onLine) AUDIO.onLine(null);
 }
-/* ----- voice selection: Claude voices by character gender; best natural voice on the device as fallback ----- */
+/* ----- voice selection: voices by character gender; best natural voice on the device as fallback ----- */
 const VOICE_GENDER = { airy: "f", glassy: "f", rounded: "f", buttery: "m" };   // confirmed by listening
 const voiceGender = v => ((S && S.settings && S.settings.vg) || {})[v] || VOICE_GENDER[v];
 const claudeVoices = g => ["airy", "glassy", "buttery", "rounded"].filter(v => voiceGender(v) === g);
@@ -2420,7 +2420,7 @@ function findLocal(w) {
   for (const c of candidates(w)) {
     if (S.words[c]) return Object.assign({}, S.words[c]);
     if (GLOSS[c]) return Object.assign({}, GLOSS[c]);
-    if (S.cache[c]) return Object.assign({}, S.cache[c], { src: "Claude dictionary" });
+    if (S.cache[c]) return Object.assign({}, S.cache[c], { src: "AI dictionary" });
   }
   for (const k in GLOSS) if (k.indexOf(" ") > -1 && k.split(/[ \-]/).indexOf(w) > -1) return Object.assign({}, GLOSS[k], { partOf: k });
   return null;
@@ -2455,7 +2455,7 @@ async function lookup(raw, ctx) {
   DCUR = null; $("#dict").innerHTML = dictHTML(null, true, null, w);
   try {
     const j = await aiDefine(w, ctx); S.cache[w] = j; save();
-    DCUR = Object.assign({}, j, { src: "Claude dictionary" }); $("#dict").innerHTML = dictHTML(DCUR);
+    DCUR = Object.assign({}, j, { src: "AI dictionary" }); $("#dict").innerHTML = dictHTML(DCUR);
   } catch (err) { $("#dict").innerHTML = dictHTML(null, false, err && err.code === "bad" ? "No clear answer for this word." : aiErr(err), w); }
 }
 function saveEntry(e, src) {
@@ -2706,7 +2706,7 @@ function testResultHTML() {
     '<div class="grid g2"><div><h3>By difficulty</h3>' + bar("Beginner questions", r.band.A[0], r.band.A[1]) + bar("Intermediate questions", r.band.B[0], r.band.B[1]) + bar("Advanced questions", r.band.C[0], r.band.C[1]) + "</div><div><h3>By skill</h3>" + bar("Language", r.sec.language[0], r.sec.language[1]) + bar("Reading", r.sec.reading[0], r.sec.reading[1]) + bar("Listening", r.sec.listening[0], r.sec.listening[1]) + "</div></div>" +
     (r.audio ? "" : '<div class="note warn small">The listening part was shown as text because audio is not available here, so it may overstate your level.</div>') +
     '<div class="note small">A level is a starting point. If it feels too easy or too hard in the first unit, change it from the Home page. Every level stays open.</div>' +
-    '<h3>Optional: writing check</h3><p class="small muted">Write 60–100 words: <i>Why do you want to join an executive program, and what will you do with what you learn?</i> Claude estimates the level of your writing. This does not change your result above.</p><textarea id="tw" placeholder="Write here…"></textarea><div class="row" style="margin-top:8px"><button class="btn sec" data-act="twcheck" data-needs="ai">Check my writing</button><span class="tiny muted" id="twc">0 words</span></div><div id="twfb"></div>' +
+    '<h3>Optional: writing check</h3><p class="small muted">Write 60–100 words: <i>Why do you want to join an executive program, and what will you do with what you learn?</i> The AI estimates the level of your writing. This does not change your result above.</p><textarea id="tw" placeholder="Write here…"></textarea><div class="row" style="margin-top:8px"><button class="btn sec" data-act="twcheck" data-needs="ai">Check my writing</button><span class="tiny muted" id="twc">0 words</span></div><div id="twfb"></div>' +
     '<hr style="border:0;border-top:1px solid var(--line);margin:16px 0"><div class="row"><button class="btn cta" data-act="tconfirm" data-l="' + r.level + '">Start at ' + L.name + "</button>" +
     LEVEL_ORDER.filter(l => l !== r.level).map(l => '<button class="btn sec" data-act="tconfirm" data-l="' + l + '">Start at ' + LEVELS[l].name + "</button>").join("") + '<button class="btn ghost" data-act="tstart">Retake the test</button></div></div>';
 }
@@ -2769,7 +2769,7 @@ function listeningTab(u) {
   AUD[id] = { lines: l.lines, speakers: l.speakers };
   return '<div class="card"><h2>' + esc(l.title) + '</h2><p class="small muted">Listen first without the text. Answer the questions. Then open the transcript to check what you missed.</p>' +
     '<div class="row" data-needs="audio"><button class="btn" data-act="play" data-id="' + id + '" data-rate="1">▶ Play</button><button class="btn sec" data-act="play" data-id="' + id + '" data-rate="0.8">▶ Slower</button><button class="btn ghost" data-act="stopaudio">■ Stop</button></div>' +
-    '<div class="note warn small" data-noaudio style="display:none">Audio is not available in this browser or app. Read the transcript below instead, or open this page in desktop Chrome or Edge inside Claude for audio.</div>' +
+    '<div class="note warn small" data-noaudio style="display:none">Audio is not available in this browser or app. Read the transcript below instead, or open this page in Chrome, Edge or Safari for audio.</div>' +
     '<details style="margin-top:12px" id="trd_' + id + '"><summary>Transcript</summary><div class="script" id="tr_' + id + '">' + l.lines.map((x, i) => '<div data-l="' + i + '">' + (Object.keys(l.speakers).length > 1 ? '<span class="spk">' + x[0] + ":</span>" : "") + lk(x[1]) + "</div>").join("") + "</div></details></div>" +
     '<div class="card" style="margin-top:12px"><h3>Questions</h3>' + quizHTML(id, l.qs, (s, t) => { markDone(u.id, "listening", { score: s, total: t }); refreshTabs(); const d = $("#trd_" + id); if (d) d.open = true; }) + "</div>";
 }
@@ -2941,7 +2941,7 @@ ACT.vtalk = el => {
 };
 function talkTab(u) {
   const sc = scnById(u.talk);
-  return '<div class="card"><h2>Talk: ' + esc(sc.title) + '</h2><p><b>' + esc(sc.who) + "</b> — " + esc(sc.role) + "</p><p>" + esc(sc.setup) + '</p><div class="note"><b>Your goal:</b> ' + esc(sc.goal) + '</div><p class="small muted">Talk to the mentor as you would in class. Use your microphone or type. After each turn you get one small correction and a useful phrase. The conversation counts as done after four of your turns.</p><div class="row"><button class="btn" data-act="startscn" data-s="' + sc.id + '" data-needs="ai">Start the conversation</button>' + (unitDone(u.id, "talk") ? '<span class="pill ok">Done</span>' : "") + '</div><div class="note warn small" data-needs-no-ai style="display:' + (SAMPLE === null ? "block" : "none") + '">Talk mode needs Claude. Open this page inside Claude to use it.</div></div>';
+  return '<div class="card"><h2>Talk: ' + esc(sc.title) + '</h2><p><b>' + esc(sc.who) + "</b> — " + esc(sc.role) + "</p><p>" + esc(sc.setup) + '</p><div class="note"><b>Your goal:</b> ' + esc(sc.goal) + '</div><p class="small muted">Talk to the mentor as you would in class. Use your microphone or type. After each turn you get one small correction and a useful phrase. The conversation counts as done after four of your turns.</p><div class="row"><button class="btn" data-act="startscn" data-s="' + sc.id + '" data-needs="ai">Start the conversation</button>' + (unitDone(u.id, "talk") ? '<span class="pill ok">Done</span>' : "") + '</div><div class="note warn small" data-needs-no-ai style="display:' + (SAMPLE === null ? "block" : "none") + '">Talk mode needs the AI service, which is not available right now. Reload the page later to try again.</div></div>';
 }
 /* ===================== ExecEnglish – views (part 2) + boot ===================== */
 
@@ -2954,7 +2954,7 @@ VIEWS.talk = () => {
   return '<h1>Talk to a mentor</h1><p class="muted">A professor, coach or negotiator talks with you the way they would in class. The mentor is an AI role-player with a fictional name. After each of your turns you get one small correction and one useful phrase.</p>' +
     '<div class="note small" data-needs="mic" style="display:none"><b>Tip:</b> use <b>Speak</b> to answer aloud. The mentor’s replies can be read aloud too.</div>' +
     '<div class="card flat" style="margin-bottom:12px"><div class="row"><label for="cvLv"><b>Mentor language level</b></label><select id="cvLv" data-act="cvlv" style="padding:8px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit"><option value="auto">Match the scenario</option>' + LEVEL_ORDER.map(l => '<option value="' + l + '"' + (CVPREF.lv === l ? " selected" : "") + ">" + LEVELS[l].name + "</option>").join("") + "</select></div></div>" +
-    '<div class="note warn small" style="display:' + (SAMPLE === null ? "block" : "none") + '">Talk mode needs Claude. Open this page inside Claude (signed in) to use it.</div>' +
+    '<div class="note warn small" style="display:' + (SAMPLE === null ? "block" : "none") + '">Talk mode needs the AI service, which is not available right now. Reload the page later to try again.</div>' +
     order.map(lv => '<h2 style="margin-top:20px">' + LEVELS[lv].name + " scenarios " + (S.level === lv ? '<span class="pill ok">Your level</span>' : "") + '</h2><div class="grid g2">' + SCENARIOS.filter(s => s.level === lv).map(s =>
       '<div class="card"><b>' + esc(s.title) + '</b><div class="small muted">' + esc(s.who) + " — " + esc(s.role) + '</div><p class="small">' + esc(s.setup) + '</p><p class="small"><b>Goal:</b> ' + esc(s.goal) + "</p>" + (s.mode === "lecture" ? '<input type="text" id="topic_' + s.id + '" placeholder="Topic (optional), e.g. leadership" style="margin-bottom:8px">' : "") + (S.convoDone[s.id] ? '<span class="pill ok">Practiced</span> ' : "") + '<button class="btn sm" data-act="startscn" data-s="' + s.id + '" data-needs="ai">Start</button></div>').join("") + "</div>").join("");
 };
